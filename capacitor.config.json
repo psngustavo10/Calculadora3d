@@ -1,0 +1,8 @@
+{
+  "appId": "com.mg3d.calculadora",
+  "appName": "Calculadora 3D",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  }
+}
