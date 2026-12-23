@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Calculadora de preço 3D</title>
+<meta name="claude:search" content="Calculadora de preço para peças de impressão 3D. Soma filamento, energia, desgaste, mão de obra, falhas e taxas de Shopee, Mercado Livre e TikTok Shop e mostra o preço de venda e o lucro.">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eef1f4;--card:#fff;--ink:#17222e;--mut:#596777;--line:#d3dae2;--ac:#0b7a63;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#121a23;--card:#1b2531;--ink:#e8eef4;--mut:#9fafc0;--line:#334254;--ac:#4fd1b0}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 'Bricolage Grotesque',system-ui,sans-serif}
+main{max-width:720px;margin:auto;padding:16px}
+h1{font-size:28px;margin:4px 0 14px}
+.out,details{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+summary{font-weight:600;cursor:pointer}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+label{display:flex;flex-direction:column;justify-content:flex-end;font-size:13px;color:var(--mut);gap:3px;min-width:0}
+input,select,button{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px;width:100%}
+button{cursor:pointer;width:auto}
+#price{font-size:52px;font-weight:800;color:var(--ac);line-height:1.1}
+#bar{display:flex;height:18px;border-radius:5px;overflow:hidden;margin:12px 0}
+table{width:100%;border-collapse:collapse}
+td{padding:4px 0;border-bottom:1px solid var(--line)}
+td+td{text-align:right;white-space:nowrap}
+i{display:inline-block;width:10px;height:10px;margin-right:7px;border-radius:2px}
+p{color:var(--mut);font-size:13px}
+</style>
+</head>
+<body>
+<main>
+<h1>Quanto cobrar pela peça</h1>
+<section class="out" aria-live="polite">
+<div>Preço sugerido por unidade</div><div id="price"></div><div id="sum"></div><div id="mat"></div><label style="margin-top:12px">Preço pretendido por peça (R$)<input id="meu" type="text" inputmode="decimal" placeholder="Digite aqui"></label><table id="pret" style="margin-top:8px"></table>
+<div id="bar"></div><table id="tb"></table><p id="warn"></p>
+</section>
+<form id="f"></form>
+<section class="out">
+<label>Nome da peça<input id="nome" placeholder="Chaveiro articulado"></label>
+<p><button type="button" id="save">Salvar peça</button> <button type="button" id="reset">Restaurar padrões</button></p>
+<p id="media"></p><table id="list"></table>
+</section>
+<p>Taxas pesquisadas em 22/12/2026 em guias de terceiros. Confira no painel do vendedor antes de anunciar. Os valores iniciais de filamento, impressora, vida útil, manutenção e mão de obra são estimativas: troque pelos seus.</p>
+</main>
+<script>
+const G=[
+['Peça e impressão',1,[['un','Peças por mesa',1],['pmesa','Peso do modelo, mesa toda (g)',30],['purga','Purga/“Corado”, mesa toda (g)',5],['kg','Filamento (R$/kg)',110],['h','Tempo da mesa: horas',2],['m','Tempo da mesa: minutos',0]]],
+['Trabalho manual',1,[['prep','Preparar e fatiar (min, mesa toda)',5],['fin','Finalização (min, mesa toda)',10],['hora','Sua hora (R$)',15],['extra','Argola, ímã etc. por peça (R$)',0],['emb','Embalagem por peça (R$)',1],['proj','Modelo ou licença (R$)',0],['projn','Diluir em quantas peças',50]]],
+['Máquina, energia e falhas',0,[['w','Consumo médio (W): PLA 95, ABS 200',95],['kwh','Energia (R$/kWh, veja sua conta)',1.05],['maq','Preço da impressora (R$)',4500],['vida','Vida útil (horas)',5000],['man','Manutenção e peças (R$/hora)',0.3],['falha','Taxa de falha (%)',8],['fixo','Custos fixos por mês (R$)',0],['qtd','Peças vendidas por mês',100]]],
+['Lucro e venda',1,[['lucro','Lucro sobre o custo (%)',100],['canal','Onde vai vender',0],['imp','Imposto sobre a venda (%)',0],['ads','Anúncios / afiliado (%)',0],['desc','Desconto que vai anunciar (%)',0],['mlp','Mercado Livre: tarifa (%)',12],['mlf','ML: envio ou custo fixo (R$)',7],['dir','Venda direta: taxa do cartão (%)',0],['arr','Arredondar o preço',0]]]];
+const C=['Venda direta / presencial','Shopee (CNPJ ou CPF até 450 pedidos/90 dias)','Shopee CPF acima de 450 pedidos','Mercado Livre','TikTok Shop','TikTok Shop com programa de frete'];
+const $=id=>document.getElementById(id),R=v=>v.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+$('f').innerHTML=G.map(([t,o,a])=>`<details ${o?'open':''}><summary>${t}</summary><div class="g">${a.map(([k,l,d])=>`<label>${l}${k=='canal'||k=='arr'?`<select id="${k}">${(k=='arr'?['Não','Para cima, final ,90']:C).map((c,i)=>`<option value="${i}">${c}</option>`).join('')}</select>`:`<input id="${k}" type="number" inputmode="decimal" min="0" step="any" value="${d}">`}</label>`).join('')}</div></details>`).join('');
+const ids=[...G.flatMap(g=>g[2].map(x=>x[0])),'meu'];
+const def=Object.fromEntries(ids.map(k=>[k,$(k).value]));
+const read=k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}};
+const write=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+const mig=o=>o&&o.pmesa==null&&o.peso!=null?{...o,pmesa:+(o.peso*(o.un||1)).toFixed(2)}:o;
+const fill=o=>(o=mig(o),ids).forEach(k=>{if(o&&o[k]!=null)$(k).value=o[k]});
+let saved=read('pecas')||[],last=0;
+// faixas: [mínimo, máximo, % da plataforma, taxa fixa em R$]
+function tiers(c,v){
+ if(c==1||c==2){const x=c==2?3:0;return[[0,7.99,.5,x],[8,79.99,.2,4.5+x],[80,99.99,.14,16+x],[100,199.99,.14,20+x],[200,1e9,.14,26+x]]}
+ if(c==3)return[[0,1e9,v.mlp/100,v.mlf]];
+ if(c==4)return[[0,49.99,.1,4],[50,1e9,.06,6]];
+ if(c==5)return[[0,49.99,.16,4],[50,833.33,.12,6],[833.34,1e9,.06,56]];
+ return[[0,1e9,v.dir/100,0]]}
+const num=o=>(o=mig(o),Object.fromEntries(ids.map(k=>[k,Math.max(0,+String(o[k]).replace(',','.')||0)])));
+function run(v){
+ const n=v.un||1,h=v.h+v.m/60,f=Math.min(v.falha,90)/100;
+ const g=(v.pmesa>0?(v.pmesa+v.purga)/n:0),gr=g/(1-f);
+ const mat=g*v.kg/1000,en=v.w/1000*h*v.kwh/n,dg=(v.maq/(v.vida||1)+v.man)*h/n;
+ const parts=[['Filamento',mat,'#0b9b7a'],['Energia',en,'#e5a100'],['Desgaste e manutenção',dg,'#7a68c9'],['Perdas com falhas',(mat+en+dg)*f/(1-f),'#d64b4b'],['Mão de obra',(v.prep+v.fin)/60*v.hora/n,'#2d7dd2'],['Extras e embalagem',v.extra+v.emb,'#c56a2d'],['Modelo e custos fixos',v.proj/(v.projn||1)+v.fixo/(v.qtd||1),'#8a97a5']];
+ const cost=parts.reduce((t,x)=>t+x[1],0),alvo=cost*v.lucro/100,pv=(v.imp+v.ads)/100,T=tiers(v.canal,v);
+ const at=p=>{const t=[...T].reverse().find(t=>p>=t[0]-1e-9)||T[0],taxa=p*t[2]+t[3],imp=p*pv;return{p,taxa,imp,real:p-taxa-imp-cost}};
+ let p=v.meu;
+ if(!p){
+  for(const[min,max,pct,fx]of T){const d=1-pct-pv;if(d<=0)continue;const c=Math.max(min,Math.ceil((cost+alvo+fx)/d*100-1e-6)/100);if(c<=max&&(!p||c<p))p=c}
+  if(!p)return null;
+  if(v.arr){p=Math.ceil(p-.9-1e-9)+.9;for(let i=0;i<500&&at(p).real<alvo-.005;i++)p+=1}}
+ return{...at(p),n,h,cost,parts,g,gr}}
+const G1=x=>x.toLocaleString('pt-BR',{maximumFractionDigits:1})+' g';
+function calc(){
+ const v=num(Object.fromEntries(ids.map(k=>[k,$(k).value]))),sug=run({...v,meu:0}),r=sug&&(v.meu?run(v):sug);
+ if(!r){$('price').textContent='—';$('warn').textContent='As porcentagens somam 100% ou mais. Reduza taxas, imposto ou anúncios.';$('sum').textContent=$('mat').textContent='';$('pret').innerHTML='';$('bar').innerHTML=$('tb').innerHTML='';last=0;return}
+ const{p,n,h,real}=r;last=p;
+ const all=[...r.parts,['Taxas da plataforma',r.taxa,'#b0467f'],['Imposto e anúncios',r.imp,'#4b5b6e'],[real<0?'Prejuízo':'Seu lucro',real,'#6bbf3a']];
+ $('price').textContent=R(sug.p);
+ const min=run({...v,meu:0,arr:0,lucro:0});
+ const linhas=[[v.meu?'Venda total da mesa':'Venda total da mesa (preço sugerido)',R(p*n)],['Lucro por peça',R(real)],['Lucro da mesa',R(real*n)],['Margem sobre a venda',(real/p*100||0).toFixed(1).replace('.',',')+'%'],['Preço mínimo sem prejuízo',min?R(min.p):'—']];
+ $('pret').innerHTML=`<tr><th colspan="2" style="text-align:left;padding-top:4px">${v.meu?'Vendendo a '+R(p):'Vendendo pelo preço sugerido'}</th></tr>`+linhas.map(l=>`<tr><td>${l[0]}</td><td><b>${l[1]}</b></td></tr>`).join('');
+ $('sum').textContent=`Custo de produção ${R(r.cost)}. ${real<0?'Prejuízo':'Lucro'} ${R(Math.abs(real))} por peça, ${R(Math.abs(real*n))} por mesa.`;
+ $('mat').textContent=r.g?`Material: ${G1(r.g)} por peça, ${G1(r.gr)} contando falhas (${G1(r.gr*n)} por mesa). 1 kg rende cerca de ${Math.floor(1000/r.gr)} peças.`:'';
+ $('bar').innerHTML=all.map(a=>`<span style="width:${Math.max(0,a[1]/p*100)}%;background:${a[2]}"></span>`).join('');
+ $('tb').innerHTML=all.map(a=>`<tr><td><i style="background:${a[2]}"></i>${a[0]}</td><td>${R(a[1])}</td></tr>`).join('');
+ const d=Math.min(v.desc,90),w=[];
+ if(!v.pmesa||!(v.h+v.m))w.push('Preencha o peso e o tempo para um preço confiável.');
+ if(v.m>=60)w.push('Os minutos devem ficar abaixo de 60.');
+ if(real<0)w.push('Este preço não cobre os custos.');
+ if(d)w.push(`Para dar ${d}% de desconto, anuncie por ${R(p/(1-d/100))}.`);
+ if(h)w.push(`Resultado por hora de impressora: ${R(real*n/h)}.`);
+ $('warn').textContent=w.join(' ');
+ write('atual',v)}
+function list(){
+ $('list').innerHTML=saved.map((s,i)=>`<tr><td><button type="button" data-o="${i}">${s.nome.replace(/</g,'&lt;')}</button></td><td>${R(s.p)} <button type="button" data-x="${i}" aria-label="Excluir">×</button></td></tr>`).join('');
+ const L=saved.map(s=>run(num(s.v))).filter(Boolean),md=k=>L.reduce((t,x)=>t+x[k],0)/L.length;
+ $('media').textContent=L.length?`Média de ${L.length} peça(s) salva(s): preço ${R(md('p'))}, material ${G1(md('gr'))} com falhas, lucro ${R(md('real'))}.`:'Salve peças para ver o preço e o material médios.'}
+$('f').addEventListener('input',calc);$('meu').addEventListener('input',calc);$('f').addEventListener('submit',e=>e.preventDefault());
+$('save').onclick=()=>{if(!last)return;const v={};ids.forEach(k=>v[k]=$(k).value);const nome=$('nome').value.trim()||'Peça '+(saved.length+1),i=saved.findIndex(s=>s.nome==nome);saved[i<0?saved.length:i]={nome,p:last,v};write('pecas',saved);list()};
+$('reset').onclick=()=>{fill(def);calc()};
+$('list').onclick=e=>{const{o,x}=e.target.dataset;if(o!=null){fill(saved[o].v);$('nome').value=saved[o].nome;calc();scrollTo(0,0)}if(x!=null){saved.splice(x,1);write('pecas',saved);list()}};
+fill(read('atual'));calc();list();
+</script>
+</body>
+</html>
